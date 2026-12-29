@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FraGa Pedidos QR · Sistema Autogestionable</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -1703,15 +1703,6 @@ function drawQRPoster() {
   const qrSize = 290, qrX = (W - qrSize) / 2, qrY = 112;
 
   const drawFooterAndLogo = () => {
-    if (state.local.logoDataUrl) {
-      const img = new Image();
-      img.onload = () => {
-        const box = 66, bx = W / 2 - box / 2, by = qrY + qrSize / 2 - box / 2;
-        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(bx - 5, by - 5, box + 10, box + 10);
-        ctx.drawImage(img, bx, by, box, box);
-      };
-      img.src = state.local.logoDataUrl;
-    }
     ctx.fillStyle = '#44403C'; ctx.font = '700 15px Inter, system-ui, sans-serif';
     ctx.fillText('Escaneá y pedí desde tu celular', W / 2, 442);
     ctx.fillStyle = '#78716C'; ctx.font = '500 13px Inter, system-ui, sans-serif';
@@ -1723,18 +1714,26 @@ function drawQRPoster() {
     }
   };
 
-  if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
-    const tmp = document.createElement('canvas');
-    window.QRCode.toCanvas(tmp, qrUrl, {
-      width: qrSize, margin: 1, errorCorrectionLevel: 'H',
-      color: { dark: '#1C1917', light: '#FFFFFF' }
-    }, (err) => {
-      if (!err) ctx.drawImage(tmp, qrX, qrY, qrSize, qrSize);
-      drawFooterAndLogo();
-    });
-  } else {
-    drawFooterAndLogo();
+  const tmp = document.createElement('canvas');
+  tmp.width = qrSize;
+  tmp.height = qrSize;
+  if (renderMatrixQR(tmp, qrUrl, qrSize, '#1C1917', '')) {
+    ctx.drawImage(tmp, qrX, qrY, qrSize, qrSize);
+    if (state.local.logoDataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        const box = Math.round(qrSize * 0.24);
+        const pad = 6;
+        const bx = Math.round(qrX + (qrSize - box) / 2);
+        const by = Math.round(qrY + (qrSize - box) / 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(bx - pad, by - pad, box + pad * 2, box + pad * 2);
+        ctx.drawImage(img, bx, by, box, box);
+      };
+      img.src = state.local.logoDataUrl;
+    }
   }
+  drawFooterAndLogo();
 }
 
 function downloadQRPoster() {
@@ -1966,35 +1965,66 @@ function viewTurnos() {
   `;
 }
 
+function renderMatrixQR(canvas, text, size, darkColor, logoDataUrl) {
+  if (!canvas || typeof window.qrcode !== 'function') return false;
+  try {
+    const qr = window.qrcode(0, 'H');
+    qr.addData(text);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 2;
+    const total = count + quiet * 2;
+    const cell = size / total;
+    const ctx = canvas.getContext('2d');
+    canvas.width = size;
+    canvas.height = size;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = darkColor || '#0F172A';
+    for (let r = 0; r < count; r++) {
+      for (let col = 0; col < count; col++) {
+        if (qr.isDark(r, col)) {
+          const x = Math.floor((col + quiet) * cell);
+          const y = Math.floor((r + quiet) * cell);
+          const w = Math.ceil((col + quiet + 1) * cell) - x;
+          const h = Math.ceil((r + quiet + 1) * cell) - y;
+          ctx.fillRect(x, y, w, h);
+        }
+      }
+    }
+    if (logoDataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        const box = Math.round(size * 0.24);
+        const pad = Math.max(3, Math.round(size * 0.025));
+        const bx = Math.round((size - box) / 2);
+        const by = Math.round((size - box) / 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(bx - pad, by - pad, box + pad * 2, box + pad * 2);
+        ctx.drawImage(img, bx, by, box, box);
+      };
+      img.src = logoDataUrl;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function scheduleFooterQRs(attempt) {
-  if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
+  if (typeof window.qrcode === 'function') {
     drawFragaFooterQR('fraga-footer-qr');
     if (currentView === 'turnos') drawFragaFooterQR('turnos-footer-qr');
     return;
   }
-  if (attempt < 25) setTimeout(() => scheduleFooterQRs(attempt + 1), 150);
+  if (attempt < 30) setTimeout(() => scheduleFooterQRs(attempt + 1), 150);
 }
 
 function drawFragaFooterQR(canvasId) {
   const c = document.getElementById(canvasId);
   if (!c) return;
   const waUrl = 'https://wa.me/5493777653892?text=Hola%20FraGa!%20Vi%20el%20sistema%20de%20pedidos%20con%20QR%20y%20quiero%20info%20para%20mi%20negocio.';
-  if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
-    window.QRCode.toCanvas(c, waUrl, {
-      width: 192, margin: 1, errorCorrectionLevel: 'H',
-      color: { dark: '#0F172A', light: '#FFFFFF' }
-    }, (err) => {
-      if (err) return;
-      const ctx = c.getContext('2d');
-      const img = new Image();
-      img.onload = () => {
-        const box = 48, bx = (c.width - box) / 2, by = (c.height - box) / 2;
-        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(bx - 4, by - 4, box + 8, box + 8);
-        ctx.drawImage(img, bx, by, box, box);
-      };
-      img.src = FRAGA_LOGO_DATA_URL;
-    });
-  }
+  renderMatrixQR(c, waUrl, 200, '#0F172A', FRAGA_LOGO_DATA_URL);
 }
 
 async function boot() {
