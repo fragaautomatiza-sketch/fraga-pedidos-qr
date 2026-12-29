@@ -736,7 +736,8 @@ async function submitSetup(e) {
             p_descripcion: item.descripcion,
             p_precio: item.precio,
             p_disponible: true,
-            p_orden: 0
+            p_orden: 0,
+            p_foto_url: null
           });
         }
         await refreshMenuFromSupabase();
@@ -1574,15 +1575,11 @@ async function saveMenuItem(e, id) {
       p_descripcion: descripcion || null,
       p_precio: precio,
       p_disponible: existing ? existing.disponible : true,
-      p_orden: 0
+      p_orden: 0,
+      p_foto_url: tempItemPhoto || null
     });
     if (error) return showToast('No se pudo guardar en la nube');
     await refreshMenuFromSupabase();
-    if (tempItemPhoto) {
-      // Guarda foto comprimida localmente hasta agregar columna foto_url en Supabase si se desea
-      const match = state.menu.find(m => m.nombre === nombre && m.categoria === categoria);
-      if (match) match.fotoDataUrl = tempItemPhoto;
-    }
     tempItemPhoto = '';
     closeModal();
     showToast('Carta actualizada');
@@ -1616,7 +1613,8 @@ async function toggleItemDisponible(id) {
       p_descripcion: it.descripcion || null,
       p_precio: it.precio,
       p_disponible: !it.disponible,
-      p_orden: 0
+      p_orden: 0,
+      p_foto_url: it.fotoDataUrl || null
     });
     if (error) return showToast('Error al actualizar');
     await refreshMenuFromSupabase();
